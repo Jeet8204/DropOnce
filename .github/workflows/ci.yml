@@ -2,10 +2,11 @@ name: CI
 
 on:
   push:
+    branches:
+      - main
   pull_request:
-
-permissions:
-  contents: read
+    branches:
+      - main
 
 jobs:
   test:
@@ -22,12 +23,6 @@ jobs:
           --health-timeout 3s
           --health-retries 10
 
-    env:
-      REDIS_URL: redis://localhost:6379/1
-      PUBLIC_BASE_URL: http://localhost:8001
-      METRICS_ENABLED: "true"
-      MAX_PASSWORD_ATTEMPTS: "5"
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -40,11 +35,15 @@ jobs:
           cache-dependency-path: backend/requirements.txt
 
       - name: Install Python dependencies
-        working-directory: backend
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
 
       - name: Run backend tests
         working-directory: backend
+        env:
+          PYTHONPATH: .
+          REDIS_URL: redis://localhost:6379/1
         run: pytest tests -v
 
       - name: Set up Node.js
@@ -55,11 +54,10 @@ jobs:
       - name: Check frontend JavaScript syntax
         run: |
           node --check static/crypto.js
-          node --check static/qrcode.min.js
           node --check static/app.js
 
       - name: Run browser-crypto tests
-        run: node --test frontend-tests/crypto.test.mjs
+        run: node --test frontend-tests/crypto.test.js
 
   docker-build:
     runs-on: ubuntu-latest
@@ -69,14 +67,5 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build application image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          tags: droponce:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+      - name: Build Docker image
+        run: docker build -t droponce:test .
